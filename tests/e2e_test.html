@@ -220,8 +220,17 @@
 
       const { canvas: brightC } = await renderPageToCanvas(brightJs, 1, 1.0);
       const bCtx = brightC.getContext('2d');
-      const pxAfterCorner = bCtx.getImageData(12, 12, 1, 1).data;
-      assert(pxAfterCorner[0] >= 245 && pxAfterCorner[1] >= 245 && pxAfterCorner[2] >= 245, `Corner must be white >=245, got ${pxAfterCorner[0]},${pxAfterCorner[1]},${pxAfterCorner[2]}`);
+      const corners = [
+        [12, 12],
+        [brightC.width - 12, 12],
+        [12, brightC.height - 12],
+        [brightC.width - 12, brightC.height - 12],
+        [45, 35],
+      ];
+      for (const [cx, cy] of corners) {
+        const px = bCtx.getImageData(cx, cy, 1, 1).data;
+        assert(px[0] >= 245 && px[1] >= 245 && px[2] >= 245, `Point (${cx},${cy}) must be white >=245, got ${px[0]},${px[1]},${px[2]}`);
+      }
       // Sample dark ink pixels inside header area
       const headerBand = bCtx.getImageData(Math.round(brightC.width * 0.25), Math.round(brightC.height * 0.08), Math.round(brightC.width * 0.5), Math.round(brightC.height * 0.06)).data;
       let minInk = 255;

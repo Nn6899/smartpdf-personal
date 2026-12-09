@@ -11,14 +11,79 @@ import {
 } from '../utils/pdfCore.js';
 
 /**
- * Estimate smooth local paper illumination map using separable morphological max + box smoothing.
+ * Apply 1D separable morphological max (dilate) or min (erode) pass over RGBA buffer.
+ */
+function separableMorph(src, mw, mh, r, isMax) {
+  const tmp = new Uint8ClampedArray(src.length);
+  const dst = new Uint8ClampedArray(src.length);
+
+  for (let y = 0; y < mh; y++) {
+    const rowOff = y * mw;
+    for (let x = 0; x < mw; x++) {
+      let vr = isMax ? 0 : 255;
+      let vg = isMax ? 0 : 255;
+      let vb = isMax ? 0 : 255;
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(mw - 1, x + r);
+      for (let kx = x0; kx <= x1; kx++) {
+        const idx = (rowOff + kx) * 4;
+        if (isMax) {
+          if (src[idx] > vr) vr = src[idx];
+          if (src[idx + 1] > vg) vg = src[idx + 1];
+          if (src[idx + 2] > vb) vb = src[idx + 2];
+        } else {
+          if (src[idx] < vr) vr = src[idx];
+          if (src[idx + 1] < vg) vg = src[idx + 1];
+          if (src[idx + 2] < vb) vb = src[idx + 2];
+        }
+      }
+      const o = (rowOff + x) * 4;
+      tmp[o] = vr;
+      tmp[o + 1] = vg;
+      tmp[o + 2] = vb;
+      tmp[o + 3] = 255;
+    }
+  }
+
+  for (let y = 0; y < mh; y++) {
+    const y0 = Math.max(0, y - r);
+    const y1 = Math.min(mh - 1, y + r);
+    for (let x = 0; x < mw; x++) {
+      let vr = isMax ? 0 : 255;
+      let vg = isMax ? 0 : 255;
+      let vb = isMax ? 0 : 255;
+      for (let ky = y0; ky <= y1; ky++) {
+        const idx = (ky * mw + x) * 4;
+        if (isMax) {
+          if (tmp[idx] > vr) vr = tmp[idx];
+          if (tmp[idx + 1] > vg) vg = tmp[idx + 1];
+          if (tmp[idx + 2] > vb) vb = tmp[idx + 2];
+        } else {
+          if (tmp[idx] < vr) vr = tmp[idx];
+          if (tmp[idx + 1] < vg) vg = tmp[idx + 1];
+          if (tmp[idx + 2] < vb) vb = tmp[idx + 2];
+        }
+      }
+      const o = (y * mw + x) * 4;
+      dst[o] = vr;
+      dst[o + 1] = vg;
+      dst[o + 2] = vb;
+      dst[o + 3] = 255;
+    }
+  }
+  return dst;
+}
+
+/**
+ * Estimate smooth local paper illumination map via Morphological Closing (Dilate -> Erode) + box smoothing.
+ * Closing erases dark text/ink while keeping true local vignette/corner shadow levels without bright bleed.
  */
 function buildIlluminationMap(srcCanvas, radiusPx = 36) {
   const w = srcCanvas.width;
   const h = srcCanvas.height;
-  const ds = Math.max(6, Math.min(16, Math.round(Math.max(w, h) / 140)));
-  const mw = Math.max(16, Math.ceil(w / ds));
-  const mh = Math.max(16, Math.ceil(h / ds));
+  const ds = Math.max(4, Math.min(10, Math.round(Math.max(w, h) / 200)));
+  const mw = Math.max(24, Math.ceil(w / ds));
+  const mh = Math.max(24, Math.ceil(h / ds));
 
   const small = document.createElement('canvas');
   small.width = mw;
@@ -26,52 +91,10 @@ function buildIlluminationMap(srcCanvas, radiusPx = 36) {
   const sctx = small.getContext('2d', { willReadFrequently: true });
   sctx.drawImage(srcCanvas, 0, 0, mw, mh);
   const img = sctx.getImageData(0, 0, mw, mh);
-  const src = img.data;
 
-  const r = Math.max(2, Math.min(8, Math.round(radiusPx / ds)));
-  const hMax = new Uint8ClampedArray(src.length);
-
-  // Horizontal max pass
-  for (let y = 0; y < mh; y++) {
-    const rowOff = y * mw;
-    for (let x = 0; x < mw; x++) {
-      let mr = 0, mg = 0, mb = 0;
-      const x0 = Math.max(0, x - r);
-      const x1 = Math.min(mw - 1, x + r);
-      for (let kx = x0; kx <= x1; kx++) {
-        const idx = (rowOff + kx) * 4;
-        if (src[idx] > mr) mr = src[idx];
-        if (src[idx + 1] > mg) mg = src[idx + 1];
-        if (src[idx + 2] > mb) mb = src[idx + 2];
-      }
-      const outIdx = (rowOff + x) * 4;
-      hMax[outIdx] = mr;
-      hMax[outIdx + 1] = mg;
-      hMax[outIdx + 2] = mb;
-      hMax[outIdx + 3] = 255;
-    }
-  }
-
-  // Vertical max pass
-  const vMax = new Uint8ClampedArray(src.length);
-  for (let y = 0; y < mh; y++) {
-    const y0 = Math.max(0, y - r);
-    const y1 = Math.min(mh - 1, y + r);
-    for (let x = 0; x < mw; x++) {
-      let mr = 0, mg = 0, mb = 0;
-      for (let ky = y0; ky <= y1; ky++) {
-        const idx = (ky * mw + x) * 4;
-        if (hMax[idx] > mr) mr = hMax[idx];
-        if (hMax[idx + 1] > mg) mg = hMax[idx + 1];
-        if (hMax[idx + 2] > mb) mb = hMax[idx + 2];
-      }
-      const outIdx = (y * mw + x) * 4;
-      vMax[outIdx] = mr;
-      vMax[outIdx + 1] = mg;
-      vMax[outIdx + 2] = mb;
-      vMax[outIdx + 3] = 255;
-    }
-  }
+  const r = Math.max(2, Math.min(10, Math.round(radiusPx / ds)));
+  const dilated = separableMorph(img.data, mw, mh, r, true);
+  const closed = separableMorph(dilated, mw, mh, r, false);
 
   // Smooth 3x3 box pass to avoid any block edges
   const smooth = img.data;
@@ -85,9 +108,9 @@ function buildIlluminationMap(srcCanvas, radiusPx = 36) {
           const nx = x + dx;
           if (nx < 0 || nx >= mw) continue;
           const idx = (ny * mw + nx) * 4;
-          sr += vMax[idx];
-          sg += vMax[idx + 1];
-          sb += vMax[idx + 2];
+          sr += closed[idx];
+          sg += closed[idx + 1];
+          sb += closed[idx + 2];
           cnt++;
         }
       }
@@ -305,11 +328,10 @@ export async function createDarkScannedDemoPdfBytes() {
     const jpgUrl = c.toDataURL('image/jpeg', 0.9);
     doc.addImage(jpgUrl, 'JPEG', 0, 0, 595.28, 841.89);
 
-    // Invisible selectable text layer to test structure preservation
+    // Invisible selectable OCR text layer (PDF render mode 3) to test structure preservation
     doc.setFontSize(10);
-    doc.setTextColor(255, 255, 255);
-    doc.text(pg.title, 40, 40);
-    pg.lines.forEach((ln, idx) => doc.text(ln, 40, 100 + idx * 16));
+    doc.text(pg.title, 40, 40, { renderingMode: 'invisible' });
+    pg.lines.forEach((ln, idx) => doc.text(ln, 40, 100 + idx * 16, { renderingMode: 'invisible' }));
   }
 
   return new Uint8Array(doc.output('arraybuffer'));
