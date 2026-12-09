@@ -43,22 +43,44 @@
       <div class="field">
         <label>AI mặc định đang sử dụng</label>
         <select id="ai-provider" class="input">
-          <option value="gemini">Google Gemini (gemini-2.5-flash — Hỗ trợ văn bản &amp; đọc ảnh Vision)</option>
-          <option value="openai">ChatGPT / OpenAI (gpt-4o-mini — Hỗ trợ văn bản &amp; đọc ảnh Vision)</option>
-          <option value="deepseek">DeepSeek (deepseek-chat — Chuyên xử lý văn bản &amp; tách bảng)</option>
+          <option value="gemini">Google Gemini (Hỗ trợ văn bản &amp; đọc ảnh Vision)</option>
+          <option value="openai">ChatGPT / OpenAI (Hỗ trợ văn bản &amp; đọc ảnh Vision)</option>
+          <option value="deepseek">DeepSeek (Chuyên xử lý văn bản &amp; tách bảng)</option>
         </select>
       </div>
-      <div class="field">
-        <label>Google Gemini API Key</label>
-        <input type="password" id="ai-key-gemini" class="input" placeholder="AIza..." />
+      <div class="row-2">
+        <div class="field">
+          <label>Google Gemini API Key</label>
+          <input type="password" id="ai-key-gemini" class="input" placeholder="AIza..." />
+        </div>
+        <div class="field">
+          <label>Model Gemini (chọn hoặc tự nhập)</label>
+          <div class="toolbar-row" style="gap:4px">
+            <select id="ai-model-gemini" class="input" style="flex:1"></select>
+            <button id="ai-fetch-gemini-models" class="btn btn-soft btn-xs" title="Tải model mới nhất từ API Key">↻ Tải</button>
+          </div>
+          <input type="text" id="ai-model-gemini-custom" class="input" style="margin-top:4px;font-size:12px" placeholder="Hoặc gõ tên model (VD: gemini-2.5-pro)" />
+        </div>
       </div>
-      <div class="field">
-        <label>ChatGPT (OpenAI) API Key</label>
-        <input type="password" id="ai-key-openai" class="input" placeholder="sk-..." />
+      <div class="row-2">
+        <div class="field">
+          <label>ChatGPT (OpenAI) API Key</label>
+          <input type="password" id="ai-key-openai" class="input" placeholder="sk-..." />
+        </div>
+        <div class="field">
+          <label>Model ChatGPT</label>
+          <select id="ai-model-openai" class="input"></select>
+        </div>
       </div>
-      <div class="field">
-        <label>DeepSeek API Key</label>
-        <input type="password" id="ai-key-deepseek" class="input" placeholder="sk-..." />
+      <div class="row-2">
+        <div class="field">
+          <label>DeepSeek API Key</label>
+          <input type="password" id="ai-key-deepseek" class="input" placeholder="sk-..." />
+        </div>
+        <div class="field">
+          <label>Model DeepSeek</label>
+          <select id="ai-model-deepseek" class="input"></select>
+        </div>
       </div>
       <div class="toolbar-row" style="margin-top:10px;justify-content:space-between">
         <button id="ai-toggle-vis" class="btn btn-soft btn-sm">Hiện / Ẩn Key</button>

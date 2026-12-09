@@ -1,20 +1,43 @@
-// Browser-side AI client for ChatGPT (OpenAI), Google Gemini, and DeepSeek
-// Keys are stored strictly in browser localStorage.
+// Browser-side AI client for ChatGPT (OpenAI), Google Gemini (multi-model), and DeepSeek
+// Keys & selected models are stored strictly in browser localStorage.
 
 const STORAGE_KEY = 'spdf_ai_config_v1';
 
+export const GEMINI_MODELS = [
+  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Nhanh & Cân bằng)' },
+  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Suy luận mạnh & Bảng biểu/Toán)' },
+  { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview (Thế hệ mới - Nhanh)' },
+  { id: 'gemini-3-pro-preview', label: 'Gemini 3 Pro Preview (Thế hệ mới - Cao cấp)' },
+  { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview (Cao cấp nhất)' },
+  { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash (Ổn định)' },
+];
+
+export const OPENAI_MODELS = [
+  { id: 'gpt-4o-mini', label: 'GPT-4o mini (Nhanh, tiết kiệm token)' },
+  { id: 'gpt-4o', label: 'GPT-4o (Mạnh mẽ & Vision chuẩn)' },
+  { id: 'gpt-4.1', label: 'GPT-4.1 (Suy luận nâng cao)' },
+];
+
+export const DEEPSEEK_MODELS = [
+  { id: 'deepseek-chat', label: 'DeepSeek-V3 (deepseek-chat)' },
+  { id: 'deepseek-reasoner', label: 'DeepSeek-R1 (deepseek-reasoner)' },
+];
+
 export const AI_PROVIDERS = [
-  { id: 'gemini', name: 'Google Gemini (gemini-2.5-flash)', supportsVision: true },
-  { id: 'openai', name: 'ChatGPT / OpenAI (gpt-4o-mini)', supportsVision: true },
-  { id: 'deepseek', name: 'DeepSeek (deepseek-chat)', supportsVision: false },
+  { id: 'gemini', name: 'Google Gemini', supportsVision: true },
+  { id: 'openai', name: 'ChatGPT / OpenAI', supportsVision: true },
+  { id: 'deepseek', name: 'DeepSeek', supportsVision: false },
 ];
 
 export function loadAiSettings() {
   const defaults = {
     activeProvider: 'gemini',
     geminiKey: '',
+    geminiModel: 'gemini-2.5-pro',
     openaiKey: '',
+    openaiModel: 'gpt-4o-mini',
     deepseekKey: '',
+    deepseekModel: 'deepseek-chat',
   };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -32,9 +55,25 @@ export function saveAiSettings(cfg) {
 
 export function getActiveApiKey(cfg = loadAiSettings(), overrideProvider = null) {
   const prov = overrideProvider || cfg.activeProvider || 'gemini';
-  if (prov === 'gemini') return { provider: 'gemini', apiKey: (cfg.geminiKey || '').trim() };
-  if (prov === 'openai') return { provider: 'openai', apiKey: (cfg.openaiKey || '').trim() };
-  return { provider: 'deepseek', apiKey: (cfg.deepseekKey || '').trim() };
+  if (prov === 'gemini') {
+    return {
+      provider: 'gemini',
+      apiKey: (cfg.geminiKey || '').trim(),
+      model: (cfg.geminiModel || 'gemini-2.5-pro').trim(),
+    };
+  }
+  if (prov === 'openai') {
+    return {
+      provider: 'openai',
+      apiKey: (cfg.openaiKey || '').trim(),
+      model: (cfg.openaiModel || 'gpt-4o-mini').trim(),
+    };
+  }
+  return {
+    provider: 'deepseek',
+    apiKey: (cfg.deepseekKey || '').trim(),
+    model: (cfg.deepseekModel || 'deepseek-chat').trim(),
+  };
 }
 
 export function hasAnyAiKey() {
@@ -42,9 +81,33 @@ export function hasAnyAiKey() {
   return Boolean((cfg.geminiKey || '').trim() || (cfg.openaiKey || '').trim() || (cfg.deepseekKey || '').trim());
 }
 
-async function directBrowserCall({ provider, apiKey, systemPrompt, userPrompt, imageBase64, jsonMode }) {
+export async function fetchAvailableGeminiModels(apiKey) {
+  const key = String(apiKey || '').trim();
+  if (!key) throw new Error('Hãy nhập Gemini API Key trước khi tải danh sách model.');
+  const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+  const data = await resp.json();
+  if (!resp.ok) throw new Error(data?.error?.message || 'Không lấy được danh sách model từ Gemini.');
+  const models = (data.models || [])
+    .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+    .map((m) => ({
+      id: m.name.replace(/^models\//, ''),
+      label: `${m.displayName || m.name.replace(/^models\//, '')} (${m.name.replace(/^models\//, '')})`,
+    }))
+    .filter((m) => m.id.includes('gemini'));
+  // Sort newer / pro models to top
+  models.sort((a, b) => {
+    const score = (id) =>
+      (id.includes('3.1') ? 30 : id.includes('3') ? 20 : id.includes('2.5') ? 10 : 0) +
+      (id.includes('pro') ? 5 : id.includes('flash') ? 2 : 0);
+    return score(b.id) - score(a.id);
+  });
+  return models;
+}
+
+async function directBrowserCall({ provider, model, apiKey, systemPrompt, userPrompt, imageBase64, jsonMode }) {
   if (provider === 'gemini') {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const m = model || 'gemini-2.5-pro';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const parts = [];
     if (userPrompt) parts.push({ text: userPrompt });
     if (imageBase64) {
@@ -68,7 +131,7 @@ async function directBrowserCall({ provider, apiKey, systemPrompt, userPrompt, i
     provider === 'deepseek'
       ? 'https://api.deepseek.com/chat/completions'
       : 'https://api.openai.com/v1/chat/completions';
-  const model = provider === 'deepseek' ? 'deepseek-chat' : 'gpt-4o-mini';
+  const chosenModel = model || (provider === 'deepseek' ? 'deepseek-chat' : 'gpt-4o-mini');
   if (provider === 'deepseek' && imageBase64) {
     throw new Error('DeepSeek chỉ hỗ trợ văn bản. Hãy dùng Gemini hoặc ChatGPT cho tính năng đọc ảnh.');
   }
@@ -85,7 +148,7 @@ async function directBrowserCall({ provider, apiKey, systemPrompt, userPrompt, i
   const resp = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ model, messages, temperature: 0.2 }),
+    body: JSON.stringify({ model: chosenModel, messages, temperature: 0.2 }),
   });
   const data = await resp.json();
   if (!resp.ok) throw new Error(data?.error?.message || `Lỗi gọi ${provider} API.`);
@@ -100,17 +163,16 @@ export async function callAI({
   providerOverride = null,
 }) {
   const cfg = loadAiSettings();
-  const { provider, apiKey } = getActiveApiKey(cfg, providerOverride);
+  const { provider, apiKey, model } = getActiveApiKey(cfg, providerOverride);
   if (!apiKey) {
     throw new Error(`Chưa nhập API Key cho ${provider.toUpperCase()}. Bấm nút "API Key AI" trên thanh tiêu đề để nhập.`);
   }
 
-  // Prefer Vercel serverless proxy /api/ai when deployed; fallback to direct fetch on local static server
   try {
     const proxyResp = await fetch('/api/ai', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider, apiKey, systemPrompt, userPrompt, imageBase64, jsonMode }),
+      body: JSON.stringify({ provider, model, apiKey, systemPrompt, userPrompt, imageBase64, jsonMode }),
     });
     if (proxyResp.status !== 404 && proxyResp.status !== 405 && proxyResp.status !== 501) {
       const data = await proxyResp.json();
@@ -123,5 +185,5 @@ export async function callAI({
     }
   }
 
-  return directBrowserCall({ provider, apiKey, systemPrompt, userPrompt, imageBase64, jsonMode });
+  return directBrowserCall({ provider, model, apiKey, systemPrompt, userPrompt, imageBase64, jsonMode });
 }

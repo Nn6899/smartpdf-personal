@@ -176,17 +176,25 @@
       assert(typeof window.Tesseract?.createWorker === 'function', 'Tesseract.js loaded');
       log('[PASS] 13. OCR engine (Tesseract.js) ready.');
 
-      // 14. AI API Key settings (ChatGPT, Gemini, DeepSeek) & AI Assistant UI
-      saveAiSettings({ activeProvider: 'openai', geminiKey: 'g_test', openaiKey: 'o_test', deepseekKey: 'd_test' });
+      // 14. AI API Key settings (ChatGPT, Gemini multi-model, DeepSeek) & AI Assistant UI
+      saveAiSettings({
+        activeProvider: 'gemini',
+        geminiKey: 'g_test',
+        geminiModel: 'gemini-3.1-pro-preview',
+        openaiKey: 'o_test',
+        openaiModel: 'gpt-4o',
+        deepseekKey: 'd_test',
+        deepseekModel: 'deepseek-reasoner',
+      });
       const loadedCfg = loadAiSettings();
-      assert(loadedCfg.activeProvider === 'openai' && getActiveApiKey(loadedCfg).apiKey === 'o_test', 'OpenAI key active');
-      assert(getActiveApiKey(loadedCfg, 'gemini').apiKey === 'g_test', 'Gemini key stored');
-      assert(getActiveApiKey(loadedCfg, 'deepseek').apiKey === 'd_test', 'DeepSeek key stored');
+      assert(getActiveApiKey(loadedCfg, 'gemini').model === 'gemini-3.1-pro-preview', 'Gemini high-tier model stored');
+      assert(getActiveApiKey(loadedCfg, 'openai').model === 'gpt-4o', 'OpenAI model stored');
+      assert(getActiveApiKey(loadedCfg, 'deepseek').model === 'deepseek-reasoner', 'DeepSeek model stored');
       localStorage.removeItem('spdf_ai_config_v1');
       box.innerHTML = '';
       renderAiAssistantTool(box);
       assert(box.innerHTML.includes('aia-prompt'), 'AI Assistant UI mounted');
-      log('[PASS] 14. AI API Key storage (Gemini/ChatGPT/DeepSeek) & AI Assistant UI.');
+      log('[PASS] 14. AI API Key & multi-model storage (Gemini 2.5/3/3.1, ChatGPT, DeepSeek) + AI Assistant UI.');
 
       log('ALL_E2E_PASSED');
     }

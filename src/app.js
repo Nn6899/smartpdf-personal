@@ -7,7 +7,16 @@ import { renderAnnotateTool } from './tools/annotateTools.js';
 import { renderConvertTool } from './tools/convertTools.js';
 import { renderSecurityTool } from './tools/securityTools.js';
 import { renderAiAssistantTool } from './tools/aiAssistant.js';
-import { callAI, hasAnyAiKey, loadAiSettings, saveAiSettings } from './utils/aiClient.js';
+import {
+  DEEPSEEK_MODELS,
+  GEMINI_MODELS,
+  OPENAI_MODELS,
+  callAI,
+  fetchAvailableGeminiModels,
+  hasAnyAiKey,
+  loadAiSettings,
+  saveAiSettings,
+} from './utils/aiClient.js';
 import { renderIcon } from './utils/icons.js';
 
 const appRoot = document.getElementById('app-main');
@@ -22,9 +31,28 @@ const aiModal = document.getElementById('ai-modal');
 const aiModalClose = document.getElementById('ai-modal-close');
 const aiProvSel = document.getElementById('ai-provider');
 const aiKeyGemini = document.getElementById('ai-key-gemini');
+const aiModelGemini = document.getElementById('ai-model-gemini');
+const aiModelGeminiCustom = document.getElementById('ai-model-gemini-custom');
 const aiKeyOpenai = document.getElementById('ai-key-openai');
+const aiModelOpenai = document.getElementById('ai-model-openai');
 const aiKeyDeepseek = document.getElementById('ai-key-deepseek');
+const aiModelDeepseek = document.getElementById('ai-model-deepseek');
 const aiModalStatus = document.getElementById('ai-modal-status');
+
+function populateModelSelect(sel, list, selectedId) {
+  sel.innerHTML = list.map((m) => `<option value="${m.id}">${m.label}</option>`).join('');
+  if (selectedId && list.some((m) => m.id === selectedId)) {
+    sel.value = selectedId;
+  }
+}
+
+populateModelSelect(aiModelGemini, GEMINI_MODELS, 'gemini-2.5-pro');
+populateModelSelect(aiModelOpenai, OPENAI_MODELS, 'gpt-4o-mini');
+populateModelSelect(aiModelDeepseek, DEEPSEEK_MODELS, 'deepseek-chat');
+
+aiModelGemini.addEventListener('change', () => {
+  aiModelGeminiCustom.value = aiModelGemini.value;
+});
 
 const state = {
   activeCat: 'all',
@@ -45,8 +73,12 @@ function openAiModal() {
   const cfg = loadAiSettings();
   aiProvSel.value = cfg.activeProvider || 'gemini';
   aiKeyGemini.value = cfg.geminiKey || '';
+  populateModelSelect(aiModelGemini, GEMINI_MODELS, cfg.geminiModel);
+  aiModelGeminiCustom.value = cfg.geminiModel || 'gemini-2.5-pro';
   aiKeyOpenai.value = cfg.openaiKey || '';
+  populateModelSelect(aiModelOpenai, OPENAI_MODELS, cfg.openaiModel);
   aiKeyDeepseek.value = cfg.deepseekKey || '';
+  populateModelSelect(aiModelDeepseek, DEEPSEEK_MODELS, cfg.deepseekModel);
   aiModalStatus.textContent = '';
   aiModal.style.display = 'flex';
 }
@@ -55,10 +87,27 @@ function collectAiModal() {
   return {
     activeProvider: aiProvSel.value,
     geminiKey: aiKeyGemini.value.trim(),
+    geminiModel: (aiModelGeminiCustom.value || aiModelGemini.value || 'gemini-2.5-pro').trim(),
     openaiKey: aiKeyOpenai.value.trim(),
+    openaiModel: aiModelOpenai.value || 'gpt-4o-mini',
     deepseekKey: aiKeyDeepseek.value.trim(),
+    deepseekModel: aiModelDeepseek.value || 'deepseek-chat',
   };
 }
+
+document.getElementById('ai-fetch-gemini-models').addEventListener('click', async () => {
+  aiModalStatus.textContent = 'Đang tải danh sách model khả dụng từ Google Gemini...';
+  try {
+    const models = await fetchAvailableGeminiModels(aiKeyGemini.value);
+    if (!models.length) throw new Error('Không tìm thấy model Gemini nào phù hợp.');
+    const cur = aiModelGeminiCustom.value.trim();
+    populateModelSelect(aiModelGemini, models, cur);
+    aiModelGeminiCustom.value = aiModelGemini.value;
+    aiModalStatus.textContent = `Đã tải ${models.length} model Gemini trực tiếp từ API Key của bạn!`;
+  } catch (err) {
+    aiModalStatus.textContent = `Lỗi tải model: ${err.message}`;
+  }
+});
 
 aiKeysBtn.addEventListener('click', openAiModal);
 aiModalClose.addEventListener('click', () => (aiModal.style.display = 'none'));
