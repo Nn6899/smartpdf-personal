@@ -6,6 +6,7 @@ import { renderOrganizeTool } from './tools/organizeTools.js';
 import { renderAnnotateTool } from './tools/annotateTools.js';
 import { renderConvertTool } from './tools/convertTools.js';
 import { renderSecurityTool } from './tools/securityTools.js';
+import { renderBrightenTool } from './tools/brightenTool.js';
 import { renderAiAssistantTool } from './tools/aiAssistant.js';
 import {
   DEEPSEEK_MODELS,
@@ -271,6 +272,7 @@ function renderToolWorkspace(toolId) {
 
   const body = appRoot.querySelector('#ws-body');
   if (toolId === 'flipbook') renderFlipbookTool(body);
+  else if (toolId === 'brighten-pdf') renderBrightenTool(body);
   else if (['merge-pdf', 'split-pdf', 'compress-pdf', 'rotate-pdf', 'delete-pages', 'crop-pdf'].includes(toolId))
     renderOrganizeTool(toolId, body);
   else if (['watermark-pdf', 'stamp-pdf', 'sign-pdf', 'redact-pdf'].includes(toolId))

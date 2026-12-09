@@ -1,7 +1,7 @@
-// Complete catalog of all 19 SmartPDF Personal tools
+// Complete catalog of all 20 SmartPDF Personal tools
 
 export const CATEGORIES = [
-  { id: 'all', label: 'Tất cả (19)' },
+  { id: 'all', label: 'Tất cả (20)' },
   { id: '3d', label: 'Sách Lật 3D' },
   { id: 'organize', label: 'Chỉnh sửa & Tổ chức' },
   { id: 'convert', label: 'Chuyển đổi & OCR' },
@@ -58,6 +58,14 @@ export const TOOLS = [
     title: 'Cắt Trang PDF (Crop)',
     desc: 'Cắt gọn lề trên, dưới, trái, phải trực quan trên khung xem trước.',
     icon: 'crop',
+  },
+  {
+    id: 'brighten-pdf',
+    category: 'organize',
+    title: 'Làm Sáng Nền PDF (Scan)',
+    desc: 'Tẩy nền xám, bóng tối ảnh chụp hoặc bản scan về trắng sạch như bản in mà vẫn giữ nguyên cấu trúc & lớp chữ.',
+    badge: 'MỚI',
+    icon: 'brighten',
   },
   {
     id: 'watermark-pdf',

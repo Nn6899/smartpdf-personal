@@ -20,6 +20,7 @@
     import { renderAnnotateTool } from '../src/tools/annotateTools.js';
     import { renderConvertTool } from '../src/tools/convertTools.js';
     import { renderSecurityTool } from '../src/tools/securityTools.js';
+    import { renderBrightenTool, createDarkScannedDemoPdfBytes, processBrightenPdfBytes } from '../src/tools/brightenTool.js';
     import { renderAiAssistantTool } from '../src/tools/aiAssistant.js';
     import { getActiveApiKey, loadAiSettings, saveAiSettings } from '../src/utils/aiClient.js';
     import { buildDocxBlob, buildXlsxBlob, buildCsvBlob } from '../src/utils/officeExport.js';
@@ -46,12 +47,13 @@
     async function runAll() {
       const { PDFDocument, degrees } = getPDFLib();
 
-      // 1. Catalog & UI rendering of all 19 tools
-      assert(TOOLS.length === 19, `Expected 19 tools, got ${TOOLS.length}`);
+      // 1. Catalog & UI rendering of all 20 tools
+      assert(TOOLS.length === 20, `Expected 20 tools, got ${TOOLS.length}`);
       const box = document.getElementById('sandbox');
       for (const t of TOOLS) {
         box.innerHTML = '';
         if (t.id === 'flipbook') renderFlipbookTool(box);
+        else if (t.id === 'brighten-pdf') renderBrightenTool(box);
         else if (['merge-pdf', 'split-pdf', 'compress-pdf', 'rotate-pdf', 'delete-pages', 'crop-pdf'].includes(t.id))
           renderOrganizeTool(t.id, box);
         else if (['watermark-pdf', 'stamp-pdf', 'sign-pdf', 'redact-pdf'].includes(t.id))
@@ -62,7 +64,7 @@
           renderSecurityTool(t.id, box);
         assert(box.innerHTML.trim().length > 50, `Empty UI for ${t.id}`);
       }
-      log('[PASS] 1. All 19 tool UIs mounted cleanly.');
+      log('[PASS] 1. All 20 tool UIs mounted cleanly.');
 
       // 2. Demo PDF & Flipbook page rendering
       const demoBytes = await createDemoPdfBytes('Test E2E 2026');
@@ -195,6 +197,55 @@
       renderAiAssistantTool(box);
       assert(box.innerHTML.includes('aia-prompt'), 'AI Assistant UI mounted');
       log('[PASS] 14. AI API Key & multi-model storage (Gemini 2.5/3/3.1, ChatGPT, DeepSeek) + AI Assistant UI.');
+
+      // 15. Brighten PDF background cleanup (Path 1 in-place JPEG + text layer, Path 2 vector fallback)
+      const darkBytes = await createDarkScannedDemoPdfBytes();
+      const darkJs = await loadPdfJsDoc(darkBytes);
+      const { canvas: darkC } = await renderPageToCanvas(darkJs, 1, 1.0);
+      const darkCtx = darkC.getContext('2d');
+      const pxBeforeCorner = darkCtx.getImageData(12, 12, 1, 1).data;
+      assert(pxBeforeCorner[0] < 160, `Expected dark gray corner before cleanup, got ${pxBeforeCorner[0]}`);
+
+      const brightOpts = { mode: 'color', whitePoint: 222, inkGamma: 1.25, shadowRadius: 36, despeckle: true, preserveStructure: true, scale: 2.0 };
+      const brightRes = await processBrightenPdfBytes(darkBytes, brightOpts);
+      assert(brightRes.pageCount === 2 && brightRes.inPlaceCount === 2 && brightRes.renderedCount === 0, `Expected 2 in-place pages, got ${JSON.stringify(brightRes)}`);
+
+      const brightJs = await loadPdfJsDoc(brightRes.bytes);
+      assert(brightJs.numPages === 2, 'Brightened PDF keeps 2 pages');
+      const brightStructured = await extractStructuredPages(brightJs);
+      const p1Text = (brightStructured[0]?.lines || []).join(' ');
+      const p2Text = (brightStructured[1]?.lines || []).join(' ');
+      assert(p1Text.includes('CONG HOA XA HOI CHU NGHIA VIET NAM') && p1Text.includes('Phong hanh chinh tong hop'), `Page 1 text layer lost: ${p1Text}`);
+      assert(p2Text.includes('BANG TONG HOP SO LIEU SCAN'), `Page 2 text layer lost: ${p2Text}`);
+
+      const { canvas: brightC } = await renderPageToCanvas(brightJs, 1, 1.0);
+      const bCtx = brightC.getContext('2d');
+      const pxAfterCorner = bCtx.getImageData(12, 12, 1, 1).data;
+      assert(pxAfterCorner[0] >= 245 && pxAfterCorner[1] >= 245 && pxAfterCorner[2] >= 245, `Corner must be white >=245, got ${pxAfterCorner[0]},${pxAfterCorner[1]},${pxAfterCorner[2]}`);
+      // Sample dark ink pixels inside header area
+      const headerBand = bCtx.getImageData(Math.round(brightC.width * 0.25), Math.round(brightC.height * 0.08), Math.round(brightC.width * 0.5), Math.round(brightC.height * 0.06)).data;
+      let minInk = 255;
+      for (let i = 0; i < headerBand.length; i += 4) {
+        const lum = 0.299 * headerBand[i] + 0.587 * headerBand[i + 1] + 0.114 * headerBand[i + 2];
+        if (lum < minInk) minInk = lum;
+      }
+      assert(minInk < 70, `Ink must stay dark <70, got ${minInk}`);
+
+      // Path 2 fallback check on vector gray-background PDF
+      const vecDoc = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4' });
+      vecDoc.setFillColor(120, 124, 130);
+      vecDoc.rect(0, 0, 595.28, 841.89, 'F');
+      vecDoc.setTextColor(15, 23, 42);
+      vecDoc.setFontSize(22);
+      vecDoc.text('VECTOR DARK SCAN FALLBACK TEST', 70, 140);
+      const vecBytes = new Uint8Array(vecDoc.output('arraybuffer'));
+      const vecRes = await processBrightenPdfBytes(vecBytes, brightOpts);
+      assert(vecRes.pageCount === 1 && vecRes.renderedCount === 1, `Expected 1 fallback page, got ${JSON.stringify(vecRes)}`);
+      const vecJs = await loadPdfJsDoc(vecRes.bytes);
+      const { canvas: vecBrightC } = await renderPageToCanvas(vecJs, 1, 1.0);
+      const vecPx = vecBrightC.getContext('2d').getImageData(12, 12, 1, 1).data;
+      assert(vecPx[0] >= 245 && vecPx[1] >= 245 && vecPx[2] >= 245, `Vector fallback corner must be white >=245, got ${vecPx[0]}`);
+      log('[PASS] 15. Brighten PDF background cleanup (in-place structure/text-layer preservation + vector fallback).');
 
       log('ALL_E2E_PASSED');
     }
