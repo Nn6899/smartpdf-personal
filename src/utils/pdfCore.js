@@ -251,11 +251,12 @@ export async function createDemoPdfBytes(title = 'Tài liệu mẫu SmartPDF') {
     doc.addImage(img, 'JPEG', 0, 0, 595.28, 841.89);
 
     // Also add invisible selectable text layer for PDF->Word/Excel/Searchable testing
+    const toAscii = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
     doc.setFontSize(10);
     doc.setTextColor(255, 255, 255);
-    doc.text(info.heading, 40, 40);
+    doc.text(toAscii(info.heading), 40, 40);
     info.body.split('\n').forEach((ln, idx) => {
-      doc.text(ln, 40, 120 + idx * 18);
+      doc.text(toAscii(ln), 40, 120 + idx * 18);
     });
   }
 
