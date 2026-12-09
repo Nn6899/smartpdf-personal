@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="vi" data-theme="soft-blue">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartPDF Personal — 3D Flipbook, Ghép, Tách, Nén & Công cụ PDF</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="./vendor/pdf-lib.min.js"></script>
+  <script src="./vendor/jszip.min.js"></script>
+  <script src="./vendor/jspdf.umd.min.js"></script>
+  <script src="./vendor/tesseract.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/">
+      <div class="brand-logo">PDF</div>
+      <div>
+        <div class="brand-title">SmartPDF Personal</div>
+        <div class="brand-sub">100% xử lý tại trình duyệt • Riêng tư tuyệt đối</div>
+      </div>
+    </a>
+    <div class="top-actions">
+      <button id="btn-home" class="btn btn-soft btn-sm">Tất cả công cụ (19)</button>
+      <button id="btn-quick-flip" class="btn btn-primary btn-sm">Sách Lật 3D</button>
+      <button id="btn-ai-assistant" class="btn btn-soft btn-sm">Trợ lý AI PDF</button>
+      <button id="btn-ai-keys" class="btn btn-soft btn-sm"><span id="ai-dot" class="status-dot"></span> API Key AI</button>
+      <button id="btn-theme" class="btn btn-soft btn-sm">Nền: Xanh nhẹ</button>
+    </div>
+  </header>
+
+  <main id="app-main" class="container"></main>
+
+  <!-- Modal Cài Đặt API Key AI (ChatGPT, Gemini, DeepSeek) -->
+  <div id="ai-modal" class="modal-backdrop" style="display:none">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Cài đặt API Key AI (ChatGPT • Gemini • DeepSeek)</h3>
+        <button id="ai-modal-close" class="btn btn-soft btn-xs">✕</button>
+      </div>
+      <p class="muted" style="font-size:12.5px;margin:0 0 12px">
+        API Key chỉ lưu cục bộ trong trình duyệt của bạn (<code>localStorage</code>) để dùng token AI cho OCR thông minh, chuẩn hóa Word, tách bảng Excel, tóm tắt &amp; dịch PDF.
+      </p>
+      <div class="field">
+        <label>AI mặc định đang sử dụng</label>
+        <select id="ai-provider" class="input">
+          <option value="gemini">Google Gemini (gemini-2.5-flash — Hỗ trợ văn bản &amp; đọc ảnh Vision)</option>
+          <option value="openai">ChatGPT / OpenAI (gpt-4o-mini — Hỗ trợ văn bản &amp; đọc ảnh Vision)</option>
+          <option value="deepseek">DeepSeek (deepseek-chat — Chuyên xử lý văn bản &amp; tách bảng)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Google Gemini API Key</label>
+        <input type="password" id="ai-key-gemini" class="input" placeholder="AIza..." />
+      </div>
+      <div class="field">
+        <label>ChatGPT (OpenAI) API Key</label>
+        <input type="password" id="ai-key-openai" class="input" placeholder="sk-..." />
+      </div>
+      <div class="field">
+        <label>DeepSeek API Key</label>
+        <input type="password" id="ai-key-deepseek" class="input" placeholder="sk-..." />
+      </div>
+      <div class="toolbar-row" style="margin-top:10px;justify-content:space-between">
+        <button id="ai-toggle-vis" class="btn btn-soft btn-sm">Hiện / Ẩn Key</button>
+        <div class="toolbar-row">
+          <button id="ai-test-btn" class="btn btn-soft btn-sm">Kiểm tra kết nối</button>
+          <button id="ai-clear-btn" class="btn btn-danger btn-sm">Xóa hết Key</button>
+          <button id="ai-save-btn" class="btn btn-primary btn-sm">Lưu cấu hình</button>
+        </div>
+      </div>
+      <p id="ai-modal-status" class="status-text"></p>
+    </div>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

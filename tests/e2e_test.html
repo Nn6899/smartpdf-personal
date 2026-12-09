@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>SmartPDF Personal E2E Self-Test</title>
+  <script src="../vendor/pdf-lib.min.js"></script>
+  <script src="../vendor/jszip.min.js"></script>
+  <script src="../vendor/jspdf.umd.min.js"></script>
+  <script src="../vendor/tesseract.min.js"></script>
+</head>
+<body>
+  <h2>SmartPDF Personal — Automated Browser Feature Verification</h2>
+  <pre id="log">Running...</pre>
+  <div id="sandbox" style="display:none"></div>
+
+  <script type="module">
+    import { TOOLS } from '../src/tools/catalog.js';
+    import { renderFlipbookTool } from '../src/tools/flipbook3d.js';
+    import { renderOrganizeTool } from '../src/tools/organizeTools.js';
+    import { renderAnnotateTool } from '../src/tools/annotateTools.js';
+    import { renderConvertTool } from '../src/tools/convertTools.js';
+    import { renderSecurityTool } from '../src/tools/securityTools.js';
+    import { renderAiAssistantTool } from '../src/tools/aiAssistant.js';
+    import { getActiveApiKey, loadAiSettings, saveAiSettings } from '../src/utils/aiClient.js';
+    import { buildDocxBlob, buildXlsxBlob, buildCsvBlob } from '../src/utils/officeExport.js';
+    import {
+      createDemoPdfBytes,
+      extractStructuredPages,
+      getPDFLib,
+      loadPdfJsDoc,
+      parsePageRanges,
+      renderPageToCanvas,
+      renderTextToPngBytes,
+    } from '../src/utils/pdfCore.js';
+
+    const lines = [];
+    const logEl = document.getElementById('log');
+    const log = (msg) => {
+      lines.push(msg);
+      logEl.textContent = lines.join('\n');
+    };
+    const assert = (cond, msg) => {
+      if (!cond) throw new Error('ASSERT FAILED: ' + msg);
+    };
+
+    async function runAll() {
+      const { PDFDocument, degrees } = getPDFLib();
+
+      // 1. Catalog & UI rendering of all 19 tools
+      assert(TOOLS.length === 19, `Expected 19 tools, got ${TOOLS.length}`);
+      const box = document.getElementById('sandbox');
+      for (const t of TOOLS) {
+        box.innerHTML = '';
+        if (t.id === 'flipbook') renderFlipbookTool(box);
+        else if (['merge-pdf', 'split-pdf', 'compress-pdf', 'rotate-pdf', 'delete-pages', 'crop-pdf'].includes(t.id))
+          renderOrganizeTool(t.id, box);
+        else if (['watermark-pdf', 'stamp-pdf', 'sign-pdf', 'redact-pdf'].includes(t.id))
+          renderAnnotateTool(t.id, box);
+        else if (['images-to-pdf', 'pdf-to-images', 'pdf-to-word', 'pdf-to-excel', 'grayscale-pdf', 'ocr-pdf'].includes(t.id))
+          renderConvertTool(t.id, box);
+        else if (['protect-pdf', 'unlock-pdf'].includes(t.id))
+          renderSecurityTool(t.id, box);
+        assert(box.innerHTML.trim().length > 50, `Empty UI for ${t.id}`);
+      }
+      log('[PASS] 1. All 19 tool UIs mounted cleanly.');
+
+      // 2. Demo PDF & Flipbook page rendering
+      const demoBytes = await createDemoPdfBytes('Test E2E 2026');
+      const jsDoc = await loadPdfJsDoc(demoBytes);
+      assert(jsDoc.numPages === 3, 'Demo PDF must have 3 pages');
+      const { canvas: c1 } = await renderPageToCanvas(jsDoc, 1, 1.0);
+      assert(c1.width > 100 && c1.height > 100, 'Rendered page canvas');
+      log('[PASS] 2. Demo PDF & Flipbook canvas rendering.');
+
+      // 3. Merge PDF
+      const mDoc = await PDFDocument.create();
+      for (let k = 0; k < 2; k++) {
+        const src = await PDFDocument.load(demoBytes);
+        (await mDoc.copyPages(src, src.getPageIndices())).forEach((p) => mDoc.addPage(p));
+      }
+      const mergedBytes = await mDoc.save();
+      assert((await PDFDocument.load(mergedBytes)).getPageCount() === 6, 'Merge page count == 6');
+      log('[PASS] 3. Merge PDF (3 + 3 = 6 pages).');
+
+      // 4. Split PDF
+      const pagesSel = parsePageRanges('1-2', 3);
+      assert(pagesSel.length === 2 && pagesSel[0] === 1 && pagesSel[1] === 2, 'parsePageRanges');
+      const spDoc = await PDFDocument.create();
+      const srcSp = await PDFDocument.load(demoBytes);
+      (await spDoc.copyPages(srcSp, pagesSel.map((p) => p - 1))).forEach((p) => spDoc.addPage(p));
+      assert((await PDFDocument.load(await spDoc.save())).getPageCount() === 2, 'Split == 2');
+      log('[PASS] 4. Split PDF.');
+
+      // 5. Compress PDF
+      const cpDoc = await PDFDocument.load(demoBytes);
+      const cpBytes = await cpDoc.save({ useObjectStreams: true });
+      assert(cpBytes.length > 500, 'Compressed PDF valid');
+      log('[PASS] 5. Compress PDF.');
+
+      // 6. Rotate PDF
+      const rtDoc = await PDFDocument.load(demoBytes);
+      rtDoc.getPages().forEach((p) => p.setRotation(degrees(90)));
+      const rtReload = await PDFDocument.load(await rtDoc.save());
+      assert(rtReload.getPage(0).getRotation().angle === 90, 'Rotated 90 deg');
+      log('[PASS] 6. Rotate PDF.');
+
+      // 7. Delete Pages
+      const dlDoc = await PDFDocument.create();
+      (await dlDoc.copyPages(srcSp, [0, 2])).forEach((p) => dlDoc.addPage(p));
+      assert((await PDFDocument.load(await dlDoc.save())).getPageCount() === 2, 'Delete page 2');
+      log('[PASS] 7. Delete Pages PDF.');
+
+      // 8. Crop PDF
+      const crDoc = await PDFDocument.load(demoBytes);
+      const p0 = crDoc.getPage(0);
+      const { width: ow, height: oh } = p0.getSize();
+      p0.setCropBox(ow * 0.1, oh * 0.1, ow * 0.8, oh * 0.8);
+      const crReload = await PDFDocument.load(await crDoc.save());
+      assert(crReload.getPage(0).getCropBox().width < ow, 'Crop box reduced width');
+      log('[PASS] 8. Crop PDF.');
+
+      // 9. Watermark, Stamp, Sign (Vietnamese Unicode PNG embedding)
+      const wmPng = await renderTextToPngBytes('ĐÃ DUYỆT NỘI BỘ', { fontSize: 32, borderStyle: 'circle' });
+      const wmDoc = await PDFDocument.load(demoBytes);
+      const wmImg = await wmDoc.embedPng(wmPng.bytes);
+      wmDoc.getPage(0).drawImage(wmImg, { x: 40, y: 40, width: 120, height: 120, opacity: 0.4 });
+      assert((await wmDoc.save()).length > demoBytes.length, 'Watermark/Stamp/Sign embedded');
+      log('[PASS] 9. Watermark, Stamp & Sign (Vietnamese Unicode PNG).');
+
+      // 10. Redact flatten
+      const rdDoc = await PDFDocument.create();
+      const { canvas: rc } = await renderPageToCanvas(jsDoc, 1, 1.0);
+      const rctx = rc.getContext('2d');
+      rctx.fillStyle = '#000000';
+      rctx.fillRect(50, 50, 120, 40);
+      const rJpg = Uint8Array.from(atob(rc.toDataURL('image/jpeg', 0.85).split(',')[1]), (c) => c.charCodeAt(0));
+      const embR = await rdDoc.embedJpg(rJpg);
+      rdDoc.addPage([595, 842]).drawImage(embR, { x: 0, y: 0, width: 595, height: 842 });
+      assert((await rdDoc.save()).length > 1000, 'Redact PDF');
+      log('[PASS] 10. Redact PDF.');
+
+      // 11. PDF -> Word (.docx) & PDF -> Excel (.xlsx / .csv)
+      const extracted = await extractStructuredPages(jsDoc);
+      assert(extracted.length === 3 && extracted[0].lines.length > 0, 'Extracted text lines');
+      const docxBlob = await buildDocxBlob(extracted, 'TestDoc');
+      const docxZip = await window.JSZip.loadAsync(docxBlob);
+      assert(docxZip.file('word/document.xml') !== null, 'Valid .docx XML');
+      const allRows = extracted.flatMap((pg) => pg.tableRows);
+      const xlsxBlob = await buildXlsxBlob(allRows, 'Sheet1');
+      const xlsxZip = await window.JSZip.loadAsync(xlsxBlob);
+      assert(xlsxZip.file('xl/worksheets/sheet1.xml') !== null, 'Valid .xlsx XML');
+      const csvText = await buildCsvBlob(allRows).text();
+      assert(csvText.length > 10, 'Valid .csv');
+      log('[PASS] 11. PDF -> Word (.docx) & PDF -> Excel (.xlsx / .csv).');
+
+      // 12. Protect PDF & Unlock PDF roundtrip
+      const encPdf = new window.jspdf.jsPDF({
+        unit: 'pt',
+        format: 'a4',
+        encryption: { userPassword: 'secret123', ownerPassword: 'owner', userPermissions: ['print'] },
+      });
+      encPdf.text('Protected Page', 50, 50);
+      const encBytes = new Uint8Array(encPdf.output('arraybuffer'));
+      let failedWithoutPw = false;
+      try {
+        await loadPdfJsDoc(encBytes);
+      } catch {
+        failedWithoutPw = true;
+      }
+      assert(failedWithoutPw, 'Encrypted PDF must reject empty password');
+      const decJs = await loadPdfJsDoc(encBytes, 'secret123');
+      assert(decJs.numPages === 1, 'Unlocked with valid password');
+      log('[PASS] 12. Protect PDF & Unlock PDF password roundtrip.');
+
+      // 13. Tesseract.js loaded
+      assert(typeof window.Tesseract?.createWorker === 'function', 'Tesseract.js loaded');
+      log('[PASS] 13. OCR engine (Tesseract.js) ready.');
+
+      // 14. AI API Key settings (ChatGPT, Gemini, DeepSeek) & AI Assistant UI
+      saveAiSettings({ activeProvider: 'openai', geminiKey: 'g_test', openaiKey: 'o_test', deepseekKey: 'd_test' });
+      const loadedCfg = loadAiSettings();
+      assert(loadedCfg.activeProvider === 'openai' && getActiveApiKey(loadedCfg).apiKey === 'o_test', 'OpenAI key active');
+      assert(getActiveApiKey(loadedCfg, 'gemini').apiKey === 'g_test', 'Gemini key stored');
+      assert(getActiveApiKey(loadedCfg, 'deepseek').apiKey === 'd_test', 'DeepSeek key stored');
+      localStorage.removeItem('spdf_ai_config_v1');
+      box.innerHTML = '';
+      renderAiAssistantTool(box);
+      assert(box.innerHTML.includes('aia-prompt'), 'AI Assistant UI mounted');
+      log('[PASS] 14. AI API Key storage (Gemini/ChatGPT/DeepSeek) & AI Assistant UI.');
+
+      log('ALL_E2E_PASSED');
+    }
+
+    runAll()
+      .catch((err) => {
+        log('FAIL: ' + (err?.stack || err?.message || err));
+      })
+      .finally(() => {
+        if (location.search.includes('report=1')) {
+          fetch('/__test_result', { method: 'POST', body: lines.join('\n') }).catch(() => {});
+        }
+      });
+  </script>
+</body>
+</html>

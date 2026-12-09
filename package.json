@@ -1,0 +1,7 @@
+{
+  "name": "smartpdf-personal",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SmartPDF Personal — 3D Flipbook & 19 client-side PDF tools + AI Key Hub"
+}
